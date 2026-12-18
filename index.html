@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Театърът оживява – AR видео</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: Arial, sans-serif; background: transparent !important;
+    }
+    body { position: relative; }
+    .ar-container {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      overflow: hidden; background: transparent; isolation: isolate;
+    }
+    a-scene {
+      position: absolute !important; inset: 0; width: 100% !important;
+      height: 100% !important; z-index: 0;
+    }
+    #intro {
+      position: absolute; z-index: 20; inset: 0; display: flex;
+      flex-direction: column; justify-content: center; align-items: center;
+      text-align: center; padding: 28px; color: #f7f1e7;
+      background: linear-gradient(145deg, #171313, #3b1117); box-sizing: border-box;
+    }
+    #intro h1 { font-size: clamp(26px, 7vw, 42px); margin: 0 0 12px; letter-spacing: .04em; }
+    #intro p { max-width: 520px; line-height: 1.5; font-size: 16px; }
+    #start, .control-button {
+      border: 0; border-radius: 999px; padding: 14px 22px; margin-top: 12px;
+      background: #b51f32; color: white; font-size: 16px; font-weight: bold;
+    }
+    #start:disabled { opacity: .6; }
+    #hint {
+      position: absolute; z-index: 10; top: max(12px, env(safe-area-inset-top));
+      left: 12px; right: 12px; text-align: center; color: white;
+      background: rgba(0,0,0,.68); padding: 10px 12px; border-radius: 10px;
+      font-size: 14px; display: none; pointer-events: none;
+    }
+    #controls {
+      position: absolute; z-index: 15; left: 0; right: 0;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      display: none; justify-content: center; gap: 10px; padding: 0 12px;
+      pointer-events: none;
+    }
+    #controls button { pointer-events: auto; margin: 0; box-shadow: 0 2px 12px rgba(0,0,0,.3); }
+    #error { display:none; color:#ffd7d7; margin-top:14px; max-width:520px; line-height:1.45; }
+  </style>
+</head>
+<body>
+  <div class="ar-container">
+    <div id="intro">
+      <h1>ТЕАТЪРЪТ ОЖИВЯВА</h1>
+      <p>Натисни бутона, разреши достъп до камерата и насочи телефона към отпечатаната фотография, използвана за създаването на файла <b>targets.mind</b>.</p>
+      <button id="start">СТАРТИРАЙ AR</button>
+      <p id="error">Камерата не стартира. Отвори страницата директно в Chrome (Android) или Safari (iPhone), разреши Camera за сайта и презареди страницата. Ако си отворил линка във Facebook, Instagram или друго приложение, избери „Отвори в браузър“.</p>
+    </div>
+
+    <div id="hint">Камерата е стартирана. Насочи я към архивната фотография.</div>
+    <div id="controls">
+      <button id="sound-toggle" class="control-button" type="button">ВКЛЮЧИ ЗВУКА</button>
+      <button id="play-toggle" class="control-button" type="button" style="display:none">ПУСНИ ВИДЕОТО</button>
+    </div>
+
+    <a-scene
+      embedded
+      mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no;"
+      color-space="sRGB"
+      renderer="colorManagement: true, physicallyCorrectLights"
+      vr-mode-ui="enabled: false"
+      device-orientation-permission-ui="enabled: false">
+
+      <a-assets timeout="15000">
+        <!-- Качи собствения си файл в GitHub със същото име: video.mp4 -->
+        <video id="ar-video" src="./video.mp4" preload="auto" loop="true" muted="true" playsinline webkit-playsinline crossorigin="anonymous"></video>
+      </a-assets>
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+      <!-- Видео-панелът се появява върху разпознатата снимка. -->
+      <a-entity id="theatre-target" mindar-image-target="targetIndex: 0">
+        <!--
+          Размерът по подразбиране е 16:9: width 0.90 / height 0.506.
+          Ако искаш по-голямо видео, увеличи width и height пропорционално.
+          Например за 16:9 на почти цялата ширина: width 1.0, height 0.5625.
+        -->
+        <a-video id="ar-video-plane" src="#ar-video" width="1.00" height="0.75" position="0 0 0.04" material="shader: flat; side: double"></a-video>
+      </a-entity>
+    </a-scene>
+  </div>
+
+  <script>
+    const sceneEl = document.querySelector('a-scene');
+    const startButton = document.getElementById('start');
+    const intro = document.getElementById('intro');
+    const hint = document.getElementById('hint');
+    const errorBox = document.getElementById('error');
+    const targetEl = document.getElementById('theatre-target');
+    const videoEl = document.getElementById('ar-video');
+    const controls = document.getElementById('controls');
+    const soundToggle = document.getElementById('sound-toggle');
+    const playToggle = document.getElementById('play-toggle');
+
+    let targetIsVisible = false;
+
+    function updateSoundButton() {
+      soundToggle.textContent = videoEl.muted ? 'ВКЛЮЧИ ЗВУКА' : 'ИЗКЛЮЧИ ЗВУКА';
+    }
+
+    sceneEl.addEventListener('arReady', () => {
+      intro.style.display = 'none';
+      hint.style.display = 'block';
+    });
+
+    sceneEl.addEventListener('arError', (event) => {
+      console.error('MindAR arError:', event);
+      errorBox.style.display = 'block';
+      intro.style.display = 'flex';
+      startButton.disabled = false;
+      startButton.textContent = 'ОПИТАЙ ОТНОВО';
+    });
+
+    targetEl.addEventListener('targetFound', async () => {
+      targetIsVisible = true;
+      hint.textContent = 'Фотографията е разпозната! Видеото се възпроизвежда.';
+      controls.style.display = 'flex';
+      playToggle.style.display = 'none';
+      videoEl.currentTime = 0;
+      videoEl.muted = true;
+      updateSoundButton();
+      try {
+        await videoEl.play();
+      } catch (err) {
+        console.warn('Автоматичното пускане на видеото е блокирано:', err);
+        playToggle.style.display = 'inline-block';
+        hint.textContent = 'Фотографията е разпозната. Натисни „ПУСНИ ВИДЕОТО“. ';
+      }
+    });
+
+    targetEl.addEventListener('targetLost', () => {
+      targetIsVisible = false;
+      videoEl.pause();
+      videoEl.currentTime = 0;
+      controls.style.display = 'none';
+      playToggle.style.display = 'none';
+      hint.textContent = 'Насочи камерата към архивната фотография и я дръж в кадър.';
+    });
+
+    soundToggle.addEventListener('click', () => {
+      // Звукът се включва само след изрично докосване от посетителя.
+      videoEl.muted = !videoEl.muted;
+      updateSoundButton();
+      if (videoEl.paused && targetIsVisible) {
+        videoEl.play().catch((err) => console.warn('Неуспешно пускане:', err));
+      }
+    });
+
+    playToggle.addEventListener('click', async () => {
+      try {
+        await videoEl.play();
+        playToggle.style.display = 'none';
+      } catch (err) {
+        hint.textContent = 'Видеото не може да се пусне. Провери формата на video.mp4.';
+        console.error('Video playback error:', err);
+      }
+    });
+
+    startButton.addEventListener('click', async () => {
+      errorBox.style.display = 'none';
+      startButton.disabled = true;
+      startButton.textContent = 'СТАРТИРАНЕ…';
+      try {
+        const arSystem = sceneEl.systems['mindar-image-system'];
+        if (!arSystem) throw new Error('MindAR не се зареди. Провери интернет връзката и презареди страницата.');
+        // Подсказваме на браузъра да зареди видеото след потребителското докосване.
+        videoEl.load();
+        await arSystem.start();
+      } catch (err) {
+        console.error('MindAR start error:', err);
+        errorBox.textContent = 'Камерата не стартира. Провери разрешението за камера, използвай Chrome за Android или Safari за iPhone и отвори страницата през HTTPS. Подробности: ' + (err && err.message ? err.message : 'неизвестна грешка');
+        errorBox.style.display = 'block';
+        startButton.disabled = false;
+        startButton.textContent = 'ОПИТАЙ ОТНОВО';
+      }
+    });
+  </script>
+</body>
+</html>
